@@ -1,5 +1,5 @@
 /* نظام أبعاد — Service Worker للعمل دون اتصال بعد النشر */
-const CACHE = "abaad-v27";
+const CACHE = "abaad-v28";
 const ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

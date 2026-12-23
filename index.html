@@ -695,6 +695,8 @@ function aiMaturity(fac){
   add(fac.waste==='نعم','تعاقد للتخلص من النفايات الطبية',15);
   const pct=max?Math.round(pts/max*100):0;
   let lvl,plan;
+  const licGate=fac.licenseStatus!=='ساري';
+  if(licGate&&pct>=30){lvl='ناشئ';plan='بوابة الترخيص: الترخيص غير ساري، فلا يُرفع مستوى النضج قبل تصحيح الترخيص — تفتيش معمّق + متابعة قريبة.';return {pct,lvl,plan,factors,gated:true};}
   if(pct>=80){lvl='ناضج (متقدم)';plan='رقابة مبنية على الثقة + تقييم ذاتي + زيارات تحقق عشوائية.';}
   else if(pct>=55){lvl='متطور';plan='تفتيش موجّه للفجوات + خطة تحسين مع مهلة تصحيحية.';}
   else if(pct>=30){lvl='ناشئ';plan='تفتيش معمّق + مرافقة وتوعية + متابعة قريبة.';}
@@ -735,17 +737,18 @@ function procFor(c){
 }
 
 /* مصفوفة اتخاذ القرار */
+function normSev(s){return s==='عالٍ'?'عالي':(['حرج','عالي','متوسط','منخفض'].includes(s)?s:null)}
 function aiDecision(c){
-  const sev=c.severity||'متوسط';
+  const sev=normSev(c.severity)||'متوسط';
   const repeat=c.repeat||false;
   let p=PENALTIES.find(x=>x.sev===sev)||PENALTIES[2];
   let route,authority;
   if(sev==='حرج'){route='إيقاف نشاط تحفظي فوري (م23) ← لجنة المخالفات ← الوكالة المساعدة للالتزام ← الإنفاذ';authority='الوكالة المساعدة (اعتماد) + اللجنة (رفع)';}
-  else if(sev==='عالي'){route='ضبط وإحالة ← لجنة المخالفات ← الإنفاذ والغرامة الكبرى';authority='لجنة المخالفات';}
+  else if(sev==='عالي'){route='ضبط وإحالة ← لجنة المخالفات ← الإنفاذ والغرامة الكبرى (ما زاد على 50,000 يُرفع للوكالة المساعدة للاعتماد)';authority='لجنة المخالفات (حتى 50,000) + الوكالة المساعدة (اعتماد ما يزيد)';}
   else if(sev==='متوسط'){route='محضر مخالفة ← لجنة المخالفات ← غرامة/إنذار';authority='لجنة المخالفات';}
   else{route='إنذار وتصحيح + مهلة تصحيحية';authority='المشرف / فرع الالتزام';}
   if(repeat) route='⚠️ تكرار: '+route+' (تصعيد العقوبة درجة وفق م25)';
-  return {penalty:p,route,authority,najiz:(sev==='حرج'&&c.criminal)};
+  return {penalty:p,route,authority,najiz:!!(c.criminal||(c.decision&&c.decision.criminal))};
 }
 
 
@@ -2400,6 +2403,7 @@ PAGES.enforce=function(){
   return h;
 };
 function buildEnforceSteps(c){
+  c=Object.assign({},c,{severity:normSev(c.severity)||c.severity});
   const steps=[
     {label:'تسجيل القرار وإصدار الغرامة',platform:'إيفاء',detail:'تسجيل قرار اللجنة وإشعار المخالف ومهلة (15) يوماً',icon:'💳',done:false},
     {label:'إيقاف خدمات الترخيص',platform:'صحة',detail:'إيقاف إصدار خدمة جديدة حتى السداد (م3 سياسة)',icon:'➕',done:false},
@@ -2409,7 +2413,7 @@ function buildEnforceSteps(c){
   if(c.severity==='حرج'){
     steps.splice(1,0,{label:'تنفيذ الإغلاق التحفظي',platform:'فرع الالتزام',detail:'تنفيذ خلال 24 ساعة مع نقل المرضى (قطاع خاص م2)',icon:'🚫',done:false});
   }
-  if(c.decision&&c.decision.criminal||c.severity==='حرج'){
+  if(c.criminal||(c.decision&&c.decision.criminal)){
     steps.push({label:'الإحالة للنيابة/التنفيذ',platform:'ناجز',detail:'رفع الدعوى وطلب التنفيذ والحجز عند الحكم النهائي',icon:'⚖️',done:false});
   }
   return steps;
